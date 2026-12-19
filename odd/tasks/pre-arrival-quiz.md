@@ -34,7 +34,7 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
   average with geometric weights (1.0, growing 10% per question).
   - Decision (owner, 2026-12-18): a wrong selection cancels one correct selection, floor at 0.
   - Evidence: RED observed (module missing), then `npm test` 22 passed; `tsc --noEmit` passes.
-  - Files: `src/scoring/scoring.ts`, `tests/scoring.test.ts`. Commit: pending (owner).
+  - Files: `src/scoring/scoring.ts`, `tests/scoring.test.ts`. Commit: `13bb7ae` (T0 skeleton: `e8b9b83`).
 - [ ] T2 Data model: quiz, question snapshot, attempt, answers, final score. Attempt is immutable
   once answered; reload returns the same attempt.
 - [ ] T3 Quiz generation: fetch Markdown, LLM call with timeout, Zod validation, grounding check

@@ -1,5 +1,5 @@
 import { isGrounded } from "./grounding.js";
-import { fetchHouseRules, type FetchFn } from "./house-rules.js";
+import { fetchHouseRules, type FetchFn, type HouseRules } from "./house-rules.js";
 import { callChatCompletion, type ProviderConfig } from "./llm.js";
 import { payloadSchema, questionSchema } from "./quiz-schema.js";
 import type { NewQuestion } from "../quizzes/repository.js";
@@ -79,13 +79,24 @@ function parseAnswer(
   return { questions: questions.slice(0, questionCount), dropped };
 }
 
-/**
- * Generates a quiz from the house rules. Attempts, in order: Groq, Groq again,
- * OpenRouter. An attempt fails on any error, or when fewer than MIN_QUESTIONS
- * grounded questions survive. Does not touch the database.
- */
+/** Downloads the house rules, then generates a quiz from them. */
 export async function generateQuiz(config: GenerationConfig, deps: { fetch: FetchFn }): Promise<GeneratedQuiz> {
   const rules = await fetchHouseRules(config.houseRulesUrl, { fetch: deps.fetch, timeoutMs: config.timeoutMs });
+  return generateQuizFromRules(config, rules, deps);
+}
+
+/**
+ * Generates a quiz from rules that were already downloaded (the caller needs
+ * their hash first, and this avoids downloading them twice). Attempts, in
+ * order: Groq, Groq again, OpenRouter. An attempt fails on any error, or when
+ * fewer than MIN_QUESTIONS grounded questions survive. Does not touch the
+ * database.
+ */
+export async function generateQuizFromRules(
+  config: GenerationConfig,
+  rules: HouseRules,
+  deps: { fetch: FetchFn },
+): Promise<GeneratedQuiz> {
   const prompt = buildPrompt(rules.markdown, config.questionCount);
 
   const attempts: ProviderConfig[] = [];

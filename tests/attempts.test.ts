@@ -5,10 +5,14 @@ import {
   InvalidAnswerError,
   createAttempt,
   getAttempt,
+  getLatestSubmittedAttempt,
   submitAttempt,
 } from "../src/attempts/repository.js";
 import { createQuiz } from "../src/quizzes/repository.js";
 import { createTestDb } from "./helpers/test-db.js";
+
+/** Pass threshold used by tests that do not care about it. */
+const PASS = 3;
 
 let db: Awaited<ReturnType<typeof createTestDb>>["db"];
 let cleanup: () => void;
@@ -63,6 +67,7 @@ describe("createAttempt", () => {
     expect(attempt.guestId).toBe("guest-1");
     expect(attempt.submittedAt).toBeNull();
     expect(attempt.finalScore).toBeNull();
+    expect(attempt.passed).toBeNull();
   });
 
   it("lets the same guest retake the quiz as a separate attempt", async () => {
@@ -85,12 +90,48 @@ describe("submitAttempt", () => {
     const result = await submitAttempt(db, attempt.id, [
       { questionId: q1.id, selectedOptionIds: ["a"] },
       { questionId: q2.id, selectedOptionIds: ["a"] },
-    ]);
+    ], PASS);
 
     expect(result.submittedAt).not.toBeNull();
     expect(result.finalScore).toBeCloseTo(6.2 / 2.1, 10);
     expect(result.answers.map((a) => a.score)).toEqual([4, 2]);
     expect(result.answers[1]?.selectedOptionIds).toEqual(["a"]);
+  });
+
+  it("stores passed=true when the final score equals the threshold", async () => {
+    const { quiz, q1, q2 } = await seedQuiz();
+    const attempt = await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+
+    const result = await submitAttempt(
+      db,
+      attempt.id,
+      [
+        { questionId: q1.id, selectedOptionIds: ["a"] },
+        { questionId: q2.id, selectedOptionIds: ["a"] },
+      ],
+      6.2 / 2.1,
+    );
+
+    expect(result.passed).toBe(true);
+  });
+
+  it("stores passed=false when the final score is below the threshold", async () => {
+    const { quiz, q1, q2 } = await seedQuiz();
+    const attempt = await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+
+    // The final score is about 2.95, below 3.
+    const result = await submitAttempt(
+      db,
+      attempt.id,
+      [
+        { questionId: q1.id, selectedOptionIds: ["a"] },
+        { questionId: q2.id, selectedOptionIds: ["a"] },
+      ],
+      3,
+    );
+
+    expect(result.passed).toBe(false);
+    expect((await getAttempt(db, attempt.id))?.passed).toBe(false);
   });
 
   it("applies the wrong-cancels-correct rule when scoring", async () => {
@@ -101,7 +142,7 @@ describe("submitAttempt", () => {
     const result = await submitAttempt(db, attempt.id, [
       { questionId: q1.id, selectedOptionIds: ["a", "b"] },
       { questionId: q2.id, selectedOptionIds: ["a", "b", "c"] },
-    ]);
+    ], PASS);
 
     expect(result.answers.map((a) => a.score)).toEqual([0, 2]);
     expect(result.finalScore).toBeCloseTo(2.2 / 2.1, 10);
@@ -113,7 +154,7 @@ describe("submitAttempt", () => {
 
     const result = await submitAttempt(db, attempt.id, [
       { questionId: q1.id, selectedOptionIds: ["a"] },
-    ]);
+    ], PASS);
 
     expect(result.answers).toHaveLength(2);
     expect(result.answers[1]?.questionId).toBe(q2.id);
@@ -128,14 +169,14 @@ describe("submitAttempt", () => {
     await submitAttempt(db, attempt.id, [
       { questionId: q1.id, selectedOptionIds: ["a"] },
       { questionId: q2.id, selectedOptionIds: ["a", "b"] },
-    ]);
+    ], PASS);
     const before = await getAttempt(db, attempt.id);
 
     await expect(
       submitAttempt(db, attempt.id, [
         { questionId: q1.id, selectedOptionIds: ["b"] },
         { questionId: q2.id, selectedOptionIds: [] },
-      ]),
+      ], PASS),
     ).rejects.toBeInstanceOf(AttemptAlreadySubmittedError);
 
     expect(await getAttempt(db, attempt.id)).toEqual(before);
@@ -147,8 +188,8 @@ describe("submitAttempt", () => {
     const answers = [{ questionId: q1.id, selectedOptionIds: ["a"] }];
 
     const outcomes = await Promise.allSettled([
-      submitAttempt(db, attempt.id, answers),
-      submitAttempt(db, attempt.id, answers),
+      submitAttempt(db, attempt.id, answers, PASS),
+      submitAttempt(db, attempt.id, answers, PASS),
     ]);
 
     expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
@@ -165,7 +206,7 @@ describe("submitAttempt", () => {
       submitAttempt(db, attempt.id, [
         { questionId: q1.id, selectedOptionIds: ["a"] },
         { questionId: other.q2.id, selectedOptionIds: ["a"] },
-      ]),
+      ], PASS),
     ).rejects.toBeInstanceOf(InvalidAnswerError);
 
     const stored = await getAttempt(db, attempt.id);
@@ -181,7 +222,7 @@ describe("submitAttempt", () => {
       submitAttempt(db, attempt.id, [
         { questionId: q1.id, selectedOptionIds: ["a"] },
         { questionId: q2.id, selectedOptionIds: ["zzz"] },
-      ]),
+      ], PASS),
     ).rejects.toBeInstanceOf(InvalidAnswerError);
 
     const stored = await getAttempt(db, attempt.id);
@@ -191,7 +232,7 @@ describe("submitAttempt", () => {
   });
 
   it("throws not-found for an unknown attempt", async () => {
-    await expect(submitAttempt(db, "missing", [])).rejects.toBeInstanceOf(AttemptNotFoundError);
+    await expect(submitAttempt(db, "missing", [], PASS)).rejects.toBeInstanceOf(AttemptNotFoundError);
   });
 });
 
@@ -202,7 +243,7 @@ describe("getAttempt", () => {
     await submitAttempt(db, attempt.id, [
       { questionId: q1.id, selectedOptionIds: ["a"] },
       { questionId: q2.id, selectedOptionIds: ["b"] },
-    ]);
+    ], PASS);
 
     const first = await getAttempt(db, attempt.id);
     const second = await getAttempt(db, attempt.id);
@@ -213,5 +254,35 @@ describe("getAttempt", () => {
 
   it("returns undefined for an unknown attempt", async () => {
     expect(await getAttempt(db, "missing")).toBeUndefined();
+  });
+});
+
+describe("getLatestSubmittedAttempt", () => {
+  it("returns undefined for a guest with no submitted attempt", async () => {
+    const { quiz } = await seedQuiz();
+    await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+
+    expect(await getLatestSubmittedAttempt(db, "guest-1")).toBeUndefined();
+    expect(await getLatestSubmittedAttempt(db, "nobody")).toBeUndefined();
+  });
+
+  it("returns the most recent submitted attempt and counts the submitted ones", async () => {
+    const { quiz, q1, q2 } = await seedQuiz();
+    const first = await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+    const second = await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+    await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" }); // open, ignored
+    await createAttempt(db, { quizId: quiz.id, guestId: "guest-2" });
+    const answers = [
+      { questionId: q1.id, selectedOptionIds: ["a"] },
+      { questionId: q2.id, selectedOptionIds: ["a", "b"] },
+    ];
+    await submitAttempt(db, first.id, answers, PASS);
+    await submitAttempt(db, second.id, answers, PASS);
+
+    const latest = await getLatestSubmittedAttempt(db, "guest-1");
+
+    expect(latest?.attempt.id).toBe(second.id);
+    expect(latest?.attempt.answers).toHaveLength(2);
+    expect(latest?.attemptCount).toBe(2);
   });
 });

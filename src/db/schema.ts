@@ -49,6 +49,11 @@ export const attempts = sqliteTable("attempts", {
   submittedAt: integer("submitted_at", { mode: "timestamp_ms" }),
   /** Computed once at submit time and stored; reads never recompute it. */
   finalScore: real("final_score"),
+  /**
+   * Whether the final score reached the threshold in force at submit time.
+   * Stored so a later change of the threshold never flips an old result.
+   */
+  passed: integer("passed", { mode: "boolean" }),
 });
 
 export const answers = sqliteTable(

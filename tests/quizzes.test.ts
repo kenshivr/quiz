@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createQuiz, getQuiz } from "../src/quizzes/repository.js";
+import { createQuiz, findLatestQuizByUrl, findQuizBySource, getQuiz } from "../src/quizzes/repository.js";
 import { createTestDb } from "./helpers/test-db.js";
 
 let db: Awaited<ReturnType<typeof createTestDb>>["db"];
@@ -51,5 +51,47 @@ describe("quizzes", () => {
 
   it("returns undefined for an unknown quiz", async () => {
     expect(await getQuiz(db, "missing")).toBeUndefined();
+  });
+});
+
+const oneQuestion = [
+  {
+    prompt: "Quiet hours start at?",
+    options: [
+      { id: "a", text: "10 pm" },
+      { id: "b", text: "midnight" },
+    ],
+    correctOptionIds: ["a"],
+    ruleQuote: "Quiet hours start at 10 pm.",
+  },
+];
+
+describe("finding quizzes by source", () => {
+  it("finds the quiz for an exact URL and hash, with its questions", async () => {
+    const created = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", questions: oneQuestion });
+
+    const found = await findQuizBySource(db, "https://a.test/r.md", "h1");
+
+    expect(found?.id).toBe(created.id);
+    expect(found?.questions).toHaveLength(1);
+  });
+
+  it("returns undefined when the hash or the URL differ", async () => {
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
+
+    expect(await findQuizBySource(db, "https://a.test/r.md", "other")).toBeUndefined();
+    expect(await findQuizBySource(db, "https://b.test/r.md", "h1")).toBeUndefined();
+  });
+
+  it("finds the most recent quiz of a URL, ignoring other URLs", async () => {
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
+    const newest = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://b.test/r.md", sourceHash: "h3", questions: oneQuestion });
+
+    const found = await findLatestQuizByUrl(db, "https://a.test/r.md");
+
+    expect(found?.id).toBe(newest.id);
+    expect(await findLatestQuizByUrl(db, "https://none.test/r.md")).toBeUndefined();
   });
 });

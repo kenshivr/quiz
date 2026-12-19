@@ -1,12 +1,29 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { createApp } from "./app.js";
+import { loadConfig, toGenerationConfig } from "./config.js";
+import { createDb } from "./db/client.js";
+import { generateQuizFromRules } from "./generation/generate-quiz.js";
+import { fetchHouseRules } from "./generation/house-rules.js";
 
-const app = new Hono();
+const config = loadConfig();
+const houseRulesUrl = config.houseRulesUrl;
+if (!houseRulesUrl) {
+  console.error("HOUSE_RULES_URL is not set: the quiz is generated from that Markdown document.");
+  process.exit(1);
+}
 
-app.get("/health", (c) => c.json({ status: "ok" }));
+const generationConfig = toGenerationConfig(config, houseRulesUrl);
+const db = await createDb(config.databaseUrl);
 
-const port = Number(process.env.PORT ?? 3008);
+const app = createApp({
+  db,
+  houseRulesUrl,
+  passThreshold: config.passThreshold,
+  mostMissedMinAnswers: config.mostMissedMinAnswers,
+  fetchRules: () => fetchHouseRules(houseRulesUrl, { fetch, timeoutMs: config.llmTimeoutMs }),
+  generate: (rules) => generateQuizFromRules(generationConfig, rules, { fetch }),
+});
 
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`pentice-quiz listening on http://localhost:${info.port}`);
 });

@@ -73,8 +73,37 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
     answered by Groq. The OpenRouter fallback is covered by tests only: the free model returned
     HTTP 429 (rate limit) during the real run.
   - Files: `src/generation/`, `src/config.ts`, `scripts/generate-quiz.ts`, `tests/generation/`.
-- [ ] T4 REST API: create quiz/attempt, get questions, submit answers, get result.
-- [ ] T5 Most-missed questions endpoint for operations.
+- [x] T4 REST API: create quiz/attempt, get questions, submit answers, get result.
+  - Routes: `POST /attempts`, `GET /attempts/:id`, `POST /attempts/:id/answers`,
+    `GET /guests/:guestId/result`, `GET /health`. Every input is validated with Zod.
+  - Correct options and rule quotes are never sent before the attempt is submitted; the guest only
+    learns whether a question takes one answer or several.
+  - One quiz per house-rules URL and content hash (`src/quizzes/current-quiz.ts`). Concurrent first
+    requests share one generation (single process only). If the rules cannot be downloaded, the
+    most recent quiz for that URL is served.
+  - `passed` is stored with the final score at submit time (new `attempts.passed` column, second
+    migration), so changing the threshold later never flips an old result.
+  - Errors: 400 invalid input, 404 unknown, 409 already submitted, 503 generation or rules
+    unavailable, 500 generic. Bodies are `{ error: { code, message } }`, never a stack trace.
+- [x] T5 Most-missed questions endpoint for operations.
+  - `GET /reports/most-missed`: for the latest quiz of the configured rules, the miss rate per
+    question with the quoted rule. Only each guest's first submitted attempt counts; questions with
+    fewer than `MOST_MISSED_MIN_ANSWERS` (default 3) answers are left out.
+  - Found by an independent review and fixed with a failing test first: floating-point noise made
+    an exact 3.0 come out as 2.9999999999999996 on quizzes of 5 or more questions, so a guest on
+    the pass mark was stored as failed (the final score is now rounded to twelve decimals); and the
+    answers payload had no size limits.
+  - Known limits: there is no authentication, so the front-desk routes (guest result, most-missed)
+    are open and expose rule quotes and correct options to anyone who calls them; the quiz table
+    has no unique constraint on URL plus hash, so two processes could each generate a quiz.
+  - Evidence (T4 and T5): RED observed per module (missing `passed`, missing functions and modules;
+    later the two review findings), then `npm test` 134 passed; `tsc --noEmit` passes. Real run on port 3008 with the live LLM:
+    first `POST /attempts` 201 in 4.3 s (quiz generated, 7 questions, no answers leaked), reload
+    returned the same attempt, submit 200 with score and pass flag, second submit 409, empty guest
+    id 400, second guest 201 in 0.05 s (quiz reused), guest result 200, most-missed 200, unknown
+    attempt 404.
+  - Files: `src/app.ts`, `src/index.ts`, `src/quizzes/current-quiz.ts`, `src/reports/most-missed.ts`,
+    `drizzle/0001_*`, `tests/app.test.ts`, `tests/quizzes/`, `tests/reports/`.
 - [ ] T6 README: HOW TO RUN, ASSUMPTIONS, NOT BUILT, AI LOG, TIME SPENT, plus the five decisions.
 
 ## Out of scope (to be declared in NOT BUILT)
@@ -117,4 +146,4 @@ A retake never repeats a question the guest already answered correctly.
 
 ## Next step
 
-T4 REST API (explain first, then write).
+T6 README.

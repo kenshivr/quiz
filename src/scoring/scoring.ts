@@ -54,5 +54,15 @@ export function finalScore(questionScores: readonly number[]): number {
     weightTotal += weight;
   });
 
-  return weightedSum / weightTotal;
+  return roundScore(weightedSum / weightTotal);
+}
+
+/**
+ * Rounds to twelve decimals. Floating-point sums leave noise such as
+ * 2.9999999999999996 for an exact 3, and that noise would decide whether a
+ * guest on the pass mark passes. Twelve decimals removes the noise without
+ * changing any score a person could tell apart.
+ */
+function roundScore(score: number): number {
+  return Math.round(score * 1e12) / 1e12;
 }

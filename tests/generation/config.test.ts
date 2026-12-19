@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../../src/config.js";
+import { loadConfig, toGenerationConfig } from "../../src/config.js";
 
 describe("loadConfig", () => {
   it("applies defaults", () => {
@@ -30,7 +30,44 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ QUIZ_QUESTION_COUNT: "3" })).toThrow();
   });
 
+  it("defaults the pass threshold to 3 and the most-missed minimum to 3 answers", () => {
+    const config = loadConfig({});
+    expect(config.passThreshold).toBe(3);
+    expect(config.mostMissedMinAnswers).toBe(3);
+  });
+
+  it("rejects a pass threshold outside 0 to 4", () => {
+    expect(() => loadConfig({ PASS_THRESHOLD: "5" })).toThrow();
+    expect(() => loadConfig({ PASS_THRESHOLD: "-1" })).toThrow();
+  });
+
+  it("rejects a most-missed minimum below 1", () => {
+    expect(() => loadConfig({ MOST_MISSED_MIN_ANSWERS: "0" })).toThrow();
+  });
+
   it("rejects an invalid number", () => {
     expect(() => loadConfig({ QUIZ_QUESTION_COUNT: "many" })).toThrow();
+  });
+});
+
+describe("toGenerationConfig", () => {
+  it("builds both providers when both keys are set", () => {
+    const config = loadConfig({ GROQ_API_KEY: "g", OPENROUTER_API_KEY: "o" });
+    const generation = toGenerationConfig(config, "https://x.test/r.md");
+
+    expect(generation.houseRulesUrl).toBe("https://x.test/r.md");
+    expect(generation.groq).toMatchObject({ name: "groq", baseUrl: "https://api.groq.com/openai/v1", apiKey: "g" });
+    expect(generation.openrouter).toMatchObject({
+      name: "openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: "o",
+    });
+  });
+
+  it("leaves a provider undefined when its key is missing", () => {
+    const generation = toGenerationConfig(loadConfig({}), "https://x.test/r.md");
+
+    expect(generation.groq).toBeUndefined();
+    expect(generation.openrouter).toBeUndefined();
   });
 });

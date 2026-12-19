@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { serializeWrite } from "../db/write-queue.js";
 import { questions, quizzes, type Question, type QuestionOption, type Quiz } from "../db/schema.js";
@@ -47,13 +47,46 @@ export function createQuiz(
 /** The quiz with its questions in position order, or undefined. */
 export async function getQuiz(db: Db, quizId: string): Promise<QuizWithQuestions | undefined> {
   const quiz = await db.select().from(quizzes).where(eq(quizzes.id, quizId)).get();
-  if (!quiz) return undefined;
+  return quiz && withQuestions(db, quiz);
+}
 
+/** The quiz generated from exactly this version of the rules, or undefined. */
+export async function findQuizBySource(
+  db: Db,
+  sourceUrl: string,
+  sourceHash: string,
+): Promise<QuizWithQuestions | undefined> {
+  const quiz = await db
+    .select()
+    .from(quizzes)
+    .where(and(eq(quizzes.sourceUrl, sourceUrl), eq(quizzes.sourceHash, sourceHash)))
+    .get();
+  return quiz && withQuestions(db, quiz);
+}
+
+/**
+ * The most recent quiz of a rules URL, whatever its hash. rowid breaks ties
+ * between quizzes created in the same millisecond.
+ */
+export async function findLatestQuizByUrl(
+  db: Db,
+  sourceUrl: string,
+): Promise<QuizWithQuestions | undefined> {
+  const quiz = await db
+    .select()
+    .from(quizzes)
+    .where(eq(quizzes.sourceUrl, sourceUrl))
+    .orderBy(desc(quizzes.createdAt), desc(sql`rowid`))
+    .limit(1)
+    .get();
+  return quiz && withQuestions(db, quiz);
+}
+
+async function withQuestions(db: Db, quiz: Quiz): Promise<QuizWithQuestions> {
   const rows = await db
     .select()
     .from(questions)
-    .where(eq(questions.quizId, quizId))
+    .where(eq(questions.quizId, quiz.id))
     .orderBy(asc(questions.position));
-
   return { ...quiz, questions: rows };
 }

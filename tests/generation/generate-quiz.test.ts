@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { GenerationUnavailableError, generateQuiz, type GenerationConfig } from "../../src/generation/generate-quiz.js";
+import {
+  GenerationUnavailableError,
+  generateQuiz,
+  generateQuizFromRules,
+  type GenerationConfig,
+} from "../../src/generation/generate-quiz.js";
 import { HouseRulesUnavailableError } from "../../src/generation/house-rules.js";
 
 const rulesUrl = "https://rules.test/rules.md";
@@ -76,6 +81,17 @@ function fakeFetch(replies: Array<Response | Error>) {
 }
 
 describe("generateQuiz", () => {
+  it("generateQuizFromRules uses the rules it is given and never downloads them", async () => {
+    const { fetch, calls } = fakeFetch([llmResponse(payload())]);
+    const given = { sourceUrl: rulesUrl, markdown: rules, sourceHash: "h".repeat(64) };
+
+    const result = await generateQuizFromRules(config, given, { fetch });
+
+    expect(result.sourceHash).toBe("h".repeat(64));
+    expect(result.questions).toHaveLength(8);
+    expect(calls).toEqual([groqUrl]);
+  });
+
   it("returns questions shaped for createQuiz, with the source hash and provider", async () => {
     const { fetch, calls } = fakeFetch([llmResponse(payload())]);
     const result = await generateQuiz(config, { fetch });

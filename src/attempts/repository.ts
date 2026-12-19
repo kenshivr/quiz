@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, and, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { answers, attempts, questions, type Answer, type Attempt } from "../db/schema.js";
 import { serializeWrite } from "../db/write-queue.js";
@@ -50,6 +50,7 @@ async function insertAttempt(
     createdAt: new Date(),
     submittedAt: null,
     finalScore: null,
+    passed: null,
   };
   await db.insert(attempts).values(attempt);
   return attempt;
@@ -81,12 +82,14 @@ export async function getAttempt(
  * normally finds `submittedAt` already set and is rejected up front.
  * `submitted_at IS NULL` is also part of the UPDATE itself as a second guard:
  * a submit that slipped past the first check changes no row, so an attempt
- * can never be scored twice. Scores are computed here, once, and stored.
+ * can never be scored twice. Scores and the pass flag are computed here, once,
+ * and stored; the threshold is an argument so the caller owns that setting.
  */
 export function submitAttempt(
   db: Db,
   attemptId: string,
   submitted: SubmittedAnswer[],
+  passThreshold: number,
 ): Promise<AttemptWithAnswers> {
   return serializeWrite(db, async () => {
     await db.transaction(async (tx) => {
@@ -124,9 +127,10 @@ export function submitAttempt(
         };
       });
 
+      const score = finalScore(answerRows.map((a) => a.score));
       const locked = await tx
         .update(attempts)
-        .set({ submittedAt: new Date(), finalScore: finalScore(answerRows.map((a) => a.score)) })
+        .set({ submittedAt: new Date(), finalScore: score, passed: score >= passThreshold })
         .where(and(eq(attempts.id, attemptId), isNull(attempts.submittedAt)))
         .returning({ id: attempts.id });
       if (locked.length === 0) throw new AttemptAlreadySubmittedError(attemptId);
@@ -137,4 +141,26 @@ export function submitAttempt(
     const stored = await getAttempt(db, attemptId);
     return stored!;
   });
+}
+
+/**
+ * A guest's result is their most recent submitted attempt; earlier attempts
+ * stay stored untouched. `attemptCount` is how many attempts they submitted.
+ * rowid breaks ties between attempts submitted in the same millisecond.
+ */
+export async function getLatestSubmittedAttempt(
+  db: Db,
+  guestId: string,
+): Promise<{ attempt: AttemptWithAnswers; attemptCount: number } | undefined> {
+  const submitted = await db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .where(and(eq(attempts.guestId, guestId), isNotNull(attempts.submittedAt)))
+    .orderBy(desc(attempts.submittedAt), desc(sql`rowid`));
+
+  const latest = submitted[0];
+  if (!latest) return undefined;
+
+  const attempt = await getAttempt(db, latest.id);
+  return { attempt: attempt!, attemptCount: submitted.length };
 }

@@ -93,6 +93,14 @@ describe("finalScore", () => {
     expect(onlyLastRight).toBeGreaterThan(onlyFirstRight);
   });
 
+  it("gives exactly 3 when every question scores 3, whatever the quiz length", () => {
+    // Without rounding, the weighted sum leaves 2.9999999999999996 and a
+    // guest sitting exactly on the pass mark would be stored as failed.
+    for (const length of [5, 6, 7, 9, 12]) {
+      expect(finalScore(new Array<number>(length).fill(3))).toBe(3);
+    }
+  });
+
   it("computes the weighted average for a mixed five-question quiz", () => {
     // (4*1 + 2*1.1 + 0*1.21 + 4*1.331 + 2*1.4641) / 6.1051
     expect(finalScore([4, 2, 0, 4, 2])).toBeCloseTo(14.4522 / 6.1051, 10);

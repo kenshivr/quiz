@@ -1,0 +1,12 @@
+node_modules/
+dist/
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# Local SQLite database
+data/
+*.db
+*.db-journal

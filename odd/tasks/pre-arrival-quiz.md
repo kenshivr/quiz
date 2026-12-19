@@ -104,7 +104,9 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
     attempt 404.
   - Files: `src/app.ts`, `src/index.ts`, `src/quizzes/current-quiz.ts`, `src/reports/most-missed.ts`,
     `drizzle/0001_*`, `tests/app.test.ts`, `tests/quizzes/`, `tests/reports/`.
-- [ ] T6 README: HOW TO RUN, ASSUMPTIONS, NOT BUILT, AI LOG, TIME SPENT, plus the five decisions.
+- [x] T6 README: HOW TO RUN, ASSUMPTIONS, NOT BUILT, AI LOG, TIME SPENT, plus the five decisions.
+  - Also lists the API, the known limits and the problems found while building.
+  - Commits: T3 `2d79013`, T4 and T5 `67e327c`.
 
 ## Out of scope (to be declared in NOT BUILT)
 
@@ -146,4 +148,4 @@ A retake never repeats a question the guest already answered correctly.
 
 ## Next step
 
-T6 README.
+All tasks done. Deliver by replying to the challenge email with the repository link.

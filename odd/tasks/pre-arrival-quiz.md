@@ -49,9 +49,30 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
   - Evidence: RED observed (repository modules missing), then `npm test` 37 passed; `tsc --noEmit`
     passes. Tests run on an in-memory SQLite database, a fresh one per test.
   - Files: `src/db/`, `src/quizzes/repository.ts`, `src/attempts/repository.ts`, `drizzle/`,
-    `tests/quizzes.test.ts`, `tests/attempts.test.ts`.
-- [ ] T3 Quiz generation: fetch Markdown, LLM call with timeout, Zod validation, grounding check
+    `tests/quizzes.test.ts`, `tests/attempts.test.ts`. Commit: `692128c`.
+- [x] T3 Quiz generation: fetch Markdown, LLM call with timeout, Zod validation, grounding check
   (each question quotes the rule and the quote must exist in the source), retry and fallback.
+  - One concern per file under `src/generation/`: fetch the rules, call the provider, validate the
+    shape (Zod), check grounding, orchestrate. Generation does not touch the database.
+  - Grounding is a deterministic text comparison, not a second LLM call: the quote must appear in
+    the Markdown after removing `**`, collapsing whitespace and lowercasing; minimum 15 characters.
+  - A malformed or ungrounded question is dropped; fewer than 5 survivors fails that attempt.
+  - Provider chain: Groq, one retry, OpenRouter, then `GenerationUnavailableError`. A provider
+    without an API key is skipped. Error messages never contain the key or the response body.
+  - Found on the first real run: the first default Groq model had been retired (HTTP 404), and an
+    empty variable in `.env` failed validation instead of using its default. Both fixed; the default
+    Groq model is now `openai/gpt-oss-120b`.
+  - Found by an independent review and fixed with a failing test first: a reply with more questions
+    than requested was returned whole, a repeated question was kept, a question count below 5
+    could never succeed, and a failure while reading the rules body escaped as a raw error.
+  - Known limits: grounding proves the quote exists in the rules, not that it justifies the answer;
+    a reply wrapped in a code fence fails that attempt and is retried.
+  - Evidence: RED observed (generation modules missing; later the empty-variable test and the four
+    review findings), then `npm test` 83 passed; `tsc --noEmit` passes. Real run with `npm run generate` on both
+    house-rules files: Harbor Lofts 8 questions, 0 dropped; Pine Court 6 questions, 2 dropped; both
+    answered by Groq. The OpenRouter fallback is covered by tests only: the free model returned
+    HTTP 429 (rate limit) during the real run.
+  - Files: `src/generation/`, `src/config.ts`, `scripts/generate-quiz.ts`, `tests/generation/`.
 - [ ] T4 REST API: create quiz/attempt, get questions, submit answers, get result.
 - [ ] T5 Most-missed questions endpoint for operations.
 - [ ] T6 README: HOW TO RUN, ASSUMPTIONS, NOT BUILT, AI LOG, TIME SPENT, plus the five decisions.
@@ -67,12 +88,33 @@ A retake never repeats a question the guest already answered correctly.
 ## Open decisions (owner decides, one line each in the README)
 
 1. What happens with a question the house rules do not support.
+   - Decided (owner, 2026-12-19): it is dropped and never shown to a guest. If fewer than 5
+     questions survive, that generation attempt counts as failed and the provider chain continues.
 2. What "passed" means and who at the front desk sees the result.
+   - Decided (owner, 2026-12-19): passed means a final score of 3.0 out of 4 or more (75%), with a
+     configurable threshold. The guest sees the score, the pass flag and, for each missed question,
+     the quoted rule. The front desk sees each guest's result and the most-missed list. Failing does
+     not block check-in; it flags the guest for a short review of the missed rules on arrival.
+     Authentication and roles are not built.
 3. Whether a guest can retake, and what a retake does to the stored attempt.
+   - Decided (owner, 2026-12-19): a guest can retake. A retake is a new attempt; earlier attempts
+     are never modified. The guest's result is the most recent attempt. The most-missed list counts
+     only each guest's first attempt, because that shows what guests understand without help.
 4. What is immutable once a guest has answered.
+   - Decided (owner, 2026-12-19): the questions of a generated quiz, and the answers, scores and
+     pass flag of a submitted attempt.
 5. What the front desk does with the most-missed list.
+   - Decided (owner, 2026-12-19): it is used to fix how a rule is communicated, not to judge
+     guests. The list shows the miss rate per question with the quoted rule; the front desk
+     mentions the top ones when handing over the keys, and a rule that stays on top means the guide
+     needs rewriting. A question with fewer than 3 answers is left out as noise.
+7. Whether every guest of a building answers the same quiz.
+   - Decided (owner, 2026-12-19): yes. One quiz per version of the house rules (URL plus content
+     hash), generated once and reused until the Markdown changes. The most-missed list only means
+     something when guests answer the same questions, and it costs one LLM call per rules version
+     instead of one per guest. Trade-off accepted: a retake shows the same questions.
 6. Multi-answer scoring: whether selecting a wrong option subtracts.
 
 ## Next step
 
-T3 quiz generation (explain first, then write).
+T4 REST API (explain first, then write).

@@ -94,7 +94,8 @@ describe("generateQuiz", () => {
 
   it("returns questions shaped for createQuiz, with the source hash and provider", async () => {
     const { fetch, calls } = fakeFetch([llmResponse(payload())]);
-    const result = await generateQuiz(config, { fetch });
+    // A random source that always returns just under 1 leaves the option order untouched.
+    const result = await generateQuiz(config, { fetch, random: () => 0.999 });
 
     expect(result.sourceUrl).toBe(rulesUrl);
     expect(result.sourceHash).toMatch(/^[0-9a-f]{64}$/);
@@ -225,6 +226,19 @@ describe("generateQuiz", () => {
   it("throws HouseRulesUnavailableError when the rules cannot be fetched", async () => {
     const fetchFake = async () => new Response("gone", { status: 404 });
     await expect(generateQuiz(config, { fetch: fetchFake })).rejects.toBeInstanceOf(HouseRulesUnavailableError);
+  });
+});
+
+describe("generateQuiz answer positions", () => {
+  it("does not keep the correct answer on the letter the model chose", async () => {
+    // The model put the correct answer of every single-answer question on "a".
+    const { fetch } = fakeFetch([llmResponse(payload())]);
+    const quiz = await generateQuiz(config, { fetch, random: () => 0 });
+
+    const single = quiz.questions[1]!;
+    expect(single.correctOptionIds).toEqual(["d"]);
+    expect(single.options.find((option) => option.id === "d")!.text).toBe("A");
+    expect(single.options.map((option) => option.id)).toEqual(["a", "b", "c", "d"]);
   });
 });
 

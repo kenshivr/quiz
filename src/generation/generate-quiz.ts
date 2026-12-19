@@ -2,6 +2,7 @@ import { isGrounded } from "./grounding.js";
 import { fetchHouseRules, type FetchFn, type HouseRules } from "./house-rules.js";
 import { callChatCompletion, type ProviderConfig } from "./llm.js";
 import { payloadSchema, questionSchema } from "./quiz-schema.js";
+import { shuffleOptions, type RandomFn } from "./shuffle-options.js";
 import type { NewQuestion } from "../quizzes/repository.js";
 
 /** A quiz with fewer grounded questions than this is not worth showing. */
@@ -51,15 +52,20 @@ function buildPrompt(markdown: string, questionCount: number): string {
   ].join("\n");
 }
 
+/** What generation needs from outside. `random` defaults to Math.random. */
+export type GenerationDeps = { fetch: FetchFn; random?: RandomFn };
+
 /**
  * Parses the model output and keeps only valid, grounded questions, without
  * repeats. `dropped` counts the discarded ones. A model that returns more
  * questions than asked does not get a longer quiz: the extras are cut off.
+ * The options of every kept question are shuffled (see shuffleOptions).
  */
 function parseAnswer(
   content: string,
   markdown: string,
   questionCount: number,
+  random: RandomFn,
 ): { questions: NewQuestion[]; dropped: number } {
   const payload = payloadSchema.parse(JSON.parse(content));
 
@@ -72,7 +78,7 @@ function parseAnswer(
     const promptKey = parsed.data.prompt.trim().toLowerCase();
     if (seenPrompts.has(promptKey)) continue;
     seenPrompts.add(promptKey);
-    questions.push(parsed.data);
+    questions.push(shuffleOptions(parsed.data, random));
   }
 
   const dropped = payload.questions.length - questions.length;
@@ -80,7 +86,7 @@ function parseAnswer(
 }
 
 /** Downloads the house rules, then generates a quiz from them. */
-export async function generateQuiz(config: GenerationConfig, deps: { fetch: FetchFn }): Promise<GeneratedQuiz> {
+export async function generateQuiz(config: GenerationConfig, deps: GenerationDeps): Promise<GeneratedQuiz> {
   const rules = await fetchHouseRules(config.houseRulesUrl, { fetch: deps.fetch, timeoutMs: config.timeoutMs });
   return generateQuizFromRules(config, rules, deps);
 }
@@ -95,7 +101,7 @@ export async function generateQuiz(config: GenerationConfig, deps: { fetch: Fetc
 export async function generateQuizFromRules(
   config: GenerationConfig,
   rules: HouseRules,
-  deps: { fetch: FetchFn },
+  deps: GenerationDeps,
 ): Promise<GeneratedQuiz> {
   const prompt = buildPrompt(rules.markdown, config.questionCount);
 
@@ -107,7 +113,7 @@ export async function generateQuizFromRules(
   for (const provider of attempts) {
     try {
       const content = await callChatCompletion(provider, prompt, { fetch: deps.fetch, timeoutMs: config.timeoutMs });
-      const { questions, dropped } = parseAnswer(content, rules.markdown, config.questionCount);
+      const { questions, dropped } = parseAnswer(content, rules.markdown, config.questionCount, deps.random ?? Math.random);
       if (questions.length < MIN_QUESTIONS) {
         throw new Error(`only ${questions.length} usable questions`);
       }

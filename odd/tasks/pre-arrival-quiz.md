@@ -107,6 +107,17 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
 - [x] T6 README: HOW TO RUN, ASSUMPTIONS, NOT BUILT, AI LOG, TIME SPENT, plus the five decisions.
   - Also lists the API, the known limits and the problems found while building.
   - Commits: T3 `2d79013`, T4 and T5 `67e327c`.
+- [x] T7 Shuffle the options of every question before the quiz is stored.
+  - Reason: manual testing of the finished API showed that the model clusters the correct answer
+    on one letter. In a real Pine Court quiz it was "b" in five of six questions, so a guest
+    answering "b" every time scored 3.165 and passed without reading the rules.
+  - Change: `shuffleOptions` reorders the option texts and keeps the ids in place (the guest still
+    sees a, b, c, d). The random source is injected so tests are repeatable.
+  - Evidence: RED observed (new test expected `["d"]`, received `["a"]`; module missing), then
+    `npm test` 141 passed and `tsc --noEmit` passes. Real run with the live LLM on a new Pine Court
+    quiz, one guest per letter: 1.039, 0.884, 0 and 2.077, nobody passes.
+  - Files: `src/generation/shuffle-options.ts`, `src/generation/generate-quiz.ts`,
+    `tests/generation/shuffle-options.test.ts`, `tests/generation/generate-quiz.test.ts`.
 
 ## Out of scope (to be declared in NOT BUILT)
 

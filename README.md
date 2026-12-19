@@ -56,7 +56,7 @@ curl localhost:3008/reports/most-missed
 ### Checks
 
 ```bash
-npm test            # 134 tests, no network and no LLM needed
+npm test            # 141 tests, no network and no LLM needed
 npm run typecheck
 npm run generate    # prints a freshly generated quiz without storing it
 ```
@@ -81,7 +81,8 @@ submitted, 503 quiz unavailable.
    carrying a word-for-word quote of the rule it is based on.
 2. **Validate.** Every question must pass a schema check and a grounding check: its quote has to
    exist in the Markdown. This is a plain text comparison, not a second LLM call, so the same input
-   always gives the same verdict.
+   always gives the same verdict. The four options of each question are then put in a random order,
+   because models tend to place the correct answer on the same letter.
 3. **Store once.** The quiz is saved with a hash of the rules and reused for every guest until the
    document changes.
 4. **Score.** Scoring is pure code with no LLM involved: 0 to 4 points per question, later questions
@@ -183,6 +184,7 @@ to do about them. The ones worth knowing:
 | A question count below 5 could never succeed | Independent review | Rejected at start-up with a clear error |
 | A second concurrent write failed with `SQLITE_BUSY` | While building the data model | Queue writes inside the process |
 | The answers payload had no size limit | Independent review | Limits in the input schema |
+| A guest could **pass without reading the rules**: the model put the correct answer on "b" in five of six questions, so choosing "b" every time scored 3.17 | I tested the finished API by hand, then asked for a script that answers a whole quiz with one letter | Shuffle the options of every question before the quiz is stored. After the fix the best single-letter score in a real run was 2.08 |
 
 Where the assistant was wrong, it was usually confident: the retired model had been reported as
 listed in the provider's documentation. The real run is what caught it, which is why I ran everything

@@ -118,6 +118,15 @@ incomplete on purpose: prioritisation, assumptions and what is left out are grad
     quiz, one guest per letter: 1.039, 0.884, 0 and 2.077, nobody passes.
   - Files: `src/generation/shuffle-options.ts`, `src/generation/generate-quiz.ts`,
     `tests/generation/shuffle-options.test.ts`, `tests/generation/generate-quiz.test.ts`.
+- [x] T8 Cap the configurable question count at 8.
+  - Reason: the brief asks for 5 to 8 questions. The default was already 8 and extra questions
+    were cut off, but `QUIZ_QUESTION_COUNT` had no upper limit, so the range depended on nobody
+    changing the variable. Found by the owner during the final walkthrough (2026-12-20).
+  - Change: `MAX_QUESTIONS = 8` next to `MIN_QUESTIONS`; the variable is now validated as 5 to 8
+    and the app refuses to start outside that range.
+  - Evidence: RED observed (a count of 9 was accepted), then `npm test` 143 passed and
+    `tsc --noEmit` passes.
+  - Files: `src/generation/generate-quiz.ts`, `src/config.ts`, `tests/generation/config.test.ts`.
 
 ## Out of scope (to be declared in NOT BUILT)
 

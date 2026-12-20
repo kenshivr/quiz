@@ -23,7 +23,7 @@ npm start                 # http://localhost:3008
 | `OPENROUTER_API_KEY` | one of the two | none | Fallback LLM provider |
 | `GROQ_MODEL` | no | `openai/gpt-oss-120b` | |
 | `OPENROUTER_MODEL` | no | `google/gemma-4-31b-it:free` | |
-| `QUIZ_QUESTION_COUNT` | no | `8` | Minimum 5 |
+| `QUIZ_QUESTION_COUNT` | no | `8` | Between 5 and 8 |
 | `PASS_THRESHOLD` | no | `3` | Out of 4 |
 | `MOST_MISSED_MIN_ANSWERS` | no | `3` | |
 | `LLM_TIMEOUT_MS` | no | `20000` | Per call |
@@ -56,7 +56,7 @@ curl localhost:3008/reports/most-missed
 ### Checks
 
 ```bash
-npm test            # 141 tests, no network and no LLM needed
+npm test            # 143 tests, no network and no LLM needed
 npm run typecheck
 npm run generate    # prints a freshly generated quiz without storing it
 ```

@@ -195,5 +195,5 @@ The task list, decisions and evidence for each step are in
 
 ## TIME SPENT
 
-About 3 hours over two days: reading the brief and agreeing scope and stack, then building,
+About 3 hours over three days: reading the brief and agreeing scope and stack, then building,
 reviewing and running each task.

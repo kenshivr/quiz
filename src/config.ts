@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MIN_QUESTIONS, type GenerationConfig } from "./generation/generate-quiz.js";
+import { MAX_QUESTIONS, MIN_QUESTIONS, type GenerationConfig } from "./generation/generate-quiz.js";
 import { MAX_POINTS } from "./scoring/scoring.js";
 
 const envSchema = z.object({
@@ -8,8 +8,9 @@ const envSchema = z.object({
   OPENROUTER_API_KEY: z.string().optional(),
   GROQ_MODEL: z.string().min(1).default("openai/gpt-oss-120b"),
   OPENROUTER_MODEL: z.string().min(1).default("google/gemma-4-31b-it:free"),
-  // Asking for fewer than the minimum could never produce an accepted quiz.
-  QUIZ_QUESTION_COUNT: z.coerce.number().int().min(MIN_QUESTIONS).default(8),
+  // Asking for fewer than the minimum could never produce an accepted quiz;
+  // the maximum keeps the quiz inside the 5 to 8 questions the brief asks for.
+  QUIZ_QUESTION_COUNT: z.coerce.number().int().min(MIN_QUESTIONS).max(MAX_QUESTIONS).default(MAX_QUESTIONS),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1).default(20000),
   // A guest passes with a final score at or above this, on the 0 to 4 scale.
   PASS_THRESHOLD: z.coerce.number().min(0).max(MAX_POINTS).default(3),

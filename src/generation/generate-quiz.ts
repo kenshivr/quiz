@@ -8,6 +8,9 @@ import type { NewQuestion } from "../quizzes/repository.js";
 /** A quiz with fewer grounded questions than this is not worth showing. */
 export const MIN_QUESTIONS = 5;
 
+/** The brief asks for 5 to 8 questions; more also makes the LLM call slower. */
+export const MAX_QUESTIONS = 8;
+
 export class GenerationUnavailableError extends Error {
   constructor(public readonly failures: string[]) {
     super(`Quiz generation failed (${failures.join("; ")})`);

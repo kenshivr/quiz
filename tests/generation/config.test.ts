@@ -30,6 +30,15 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ QUIZ_QUESTION_COUNT: "3" })).toThrow();
   });
 
+  it("rejects a question count above the maximum the brief allows", () => {
+    expect(() => loadConfig({ QUIZ_QUESTION_COUNT: "9" })).toThrow();
+  });
+
+  it("accepts both ends of the allowed question count", () => {
+    expect(loadConfig({ QUIZ_QUESTION_COUNT: "5" }).questionCount).toBe(5);
+    expect(loadConfig({ QUIZ_QUESTION_COUNT: "8" }).questionCount).toBe(8);
+  });
+
   it("defaults the pass threshold to 3 and the most-missed minimum to 3 answers", () => {
     const config = loadConfig({});
     expect(config.passThreshold).toBe(3);

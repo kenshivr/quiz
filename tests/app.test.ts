@@ -330,6 +330,63 @@ describe("validation errors", () => {
   });
 });
 
+describe("dates of the stay", () => {
+  it("accepts a stay, echoes its dates and keeps them on reload", async () => {
+    const { app } = setup();
+
+    const response = await post(app, "/attempts", { guestId: "guest-1", checkIn: "2026-03-01", checkOut: "2026-03-05" });
+
+    expect(response.status).toBe(201);
+    const started = (await response.json()) as Json;
+    expect(started.checkIn).toBe("2026-03-01");
+    expect(started.checkOut).toBe("2026-03-05");
+    const reloaded = (await (await app.request(`/attempts/${started.attemptId}`)).json()) as Json;
+    expect(reloaded.checkIn).toBe("2026-03-01");
+    expect(reloaded.checkOut).toBe("2026-03-05");
+  });
+
+  it("returns null dates when the guest sends none", async () => {
+    const { app } = setup();
+
+    const started = await startAttempt(app);
+
+    expect(started.checkIn).toBeNull();
+    expect(started.checkOut).toBeNull();
+  });
+
+  it("accepts a same-day stay and a stay across a leap day", async () => {
+    const { app } = setup();
+
+    for (const stay of [
+      { checkIn: "2026-03-01", checkOut: "2026-03-01" },
+      { checkIn: "2028-02-28", checkOut: "2028-02-29" },
+    ]) {
+      expect((await post(app, "/attempts", { guestId: "guest-1", ...stay })).status).toBe(201);
+    }
+  });
+
+  it("rejects a stay with only one date, a malformed date, an impossible date or a check-out before the check-in", async () => {
+    const { app } = setup();
+
+    const bodies = [
+      { checkIn: "2026-03-01" },
+      { checkOut: "2026-03-05" },
+      { checkIn: "2026-1-5", checkOut: "2026-03-05" },
+      { checkIn: "2026-03-01", checkOut: "March 5" },
+      { checkIn: "2026-03-01T10:00:00Z", checkOut: "2026-03-05" },
+      { checkIn: 20260301, checkOut: "2026-03-05" },
+      { checkIn: "2026-02-30", checkOut: "2026-03-05" },
+      { checkIn: "2026-03-01", checkOut: "2026-04-31" },
+      { checkIn: "2026-03-05", checkOut: "2026-03-01" },
+    ];
+    for (const body of bodies) {
+      const response = await post(app, "/attempts", { guestId: "guest-1", ...body });
+      expect(response.status, JSON.stringify(body)).toBe(400);
+      expect(((await response.json()) as Json).error.code).toBe("invalid_request");
+    }
+  });
+});
+
 describe("not found", () => {
   it("returns 404 for an unknown attempt and an unknown guest", async () => {
     const { app } = setup();

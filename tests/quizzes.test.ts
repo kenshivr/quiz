@@ -15,6 +15,7 @@ describe("quizzes", () => {
     const created = await createQuiz(db, {
       sourceUrl: "https://example.com/rules.md",
       sourceHash: "abc123",
+      rules: [],
       questions: [
         {
           prompt: "Quiet hours start at?",
@@ -49,6 +50,18 @@ describe("quizzes", () => {
     expect(quiz?.questions[1]?.ruleQuote).toBe("Cats and dogs are welcome.");
   });
 
+  it("stores the parsed rules with the quiz and reads them back", async () => {
+    const rules = [
+      { heading: "Quiet hours", rules: ["Quiet hours start at 10 pm."] },
+      { heading: "Pets", rules: ["Cats and dogs are welcome.", "Snakes are not allowed."] },
+    ];
+
+    const created = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", rules, questions: oneQuestion });
+
+    expect(created.rules).toEqual(rules);
+    expect((await getQuiz(db, created.id))?.rules).toEqual(rules);
+  });
+
   it("returns undefined for an unknown quiz", async () => {
     expect(await getQuiz(db, "missing")).toBeUndefined();
   });
@@ -68,8 +81,8 @@ const oneQuestion = [
 
 describe("finding quizzes by source", () => {
   it("finds the quiz for an exact URL and hash, with its questions", async () => {
-    const created = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
-    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", questions: oneQuestion });
+    const created = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", rules: [], questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", rules: [], questions: oneQuestion });
 
     const found = await findQuizBySource(db, "https://a.test/r.md", "h1");
 
@@ -78,16 +91,16 @@ describe("finding quizzes by source", () => {
   });
 
   it("returns undefined when the hash or the URL differ", async () => {
-    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", rules: [], questions: oneQuestion });
 
     expect(await findQuizBySource(db, "https://a.test/r.md", "other")).toBeUndefined();
     expect(await findQuizBySource(db, "https://b.test/r.md", "h1")).toBeUndefined();
   });
 
   it("finds the most recent quiz of a URL, ignoring other URLs", async () => {
-    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", questions: oneQuestion });
-    const newest = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", questions: oneQuestion });
-    await createQuiz(db, { sourceUrl: "https://b.test/r.md", sourceHash: "h3", questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h1", rules: [], questions: oneQuestion });
+    const newest = await createQuiz(db, { sourceUrl: "https://a.test/r.md", sourceHash: "h2", rules: [], questions: oneQuestion });
+    await createQuiz(db, { sourceUrl: "https://b.test/r.md", sourceHash: "h3", rules: [], questions: oneQuestion });
 
     const found = await findLatestQuizByUrl(db, "https://a.test/r.md");
 

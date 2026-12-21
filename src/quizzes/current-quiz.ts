@@ -1,6 +1,7 @@
 import type { Db } from "../db/client.js";
 import type { GeneratedQuiz } from "../generation/generate-quiz.js";
 import { HouseRulesUnavailableError, type HouseRules } from "../generation/house-rules.js";
+import { parseRules } from "../rules/parse-rules.js";
 import { createQuiz, findLatestQuizByUrl, findQuizBySource, type QuizWithQuestions } from "./repository.js";
 
 export type CurrentQuizDeps = {
@@ -57,6 +58,7 @@ async function generateAndStore(db: Db, deps: CurrentQuizDeps, rules: HouseRules
   return createQuiz(db, {
     sourceUrl: rules.sourceUrl,
     sourceHash: rules.sourceHash,
+    rules: parseRules(rules.markdown),
     questions: generated.questions,
   });
 }

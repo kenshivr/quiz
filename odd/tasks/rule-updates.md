@@ -46,10 +46,23 @@ is an opaque id), it only looks at the rules when a guest asks for a quiz, and i
     $22 together with a spacing and case change in another rule reported one change, in Parking.
   - Limits: two rules with the same text in one section count as one; nested bullets are read as
     part of the rule above them.
-  - Files: `src/rules/parse-rules.ts`, `src/rules/diff-rules.ts`, `tests/rules/`.
-- [ ] R2 Store the rules of every version and the dates of the stay.
+  - Files: `src/rules/parse-rules.ts`, `src/rules/diff-rules.ts`, `tests/rules/`. Commit: `0b3094b`.
+- [x] R2 Store the rules of every version and the dates of the stay.
   - The parsed rules are saved with the quiz they belong to; `POST /attempts` accepts optional
     `checkIn` and `checkOut`.
+  - `quizzes.rules` (JSON, nullable): a quiz is already one version of the rules, so no separate
+    versions table. Null means the quiz was created before rules were stored.
+  - `attempts.check_in` and `attempts.check_out` (text `YYYY-MM-DD`, nullable): dates on the
+    building's calendar, not instants. Both or neither, real calendar dates, check-out not before
+    check-in; anything else is a 400. Decision (owner, 2026-12-21): store both dates even though
+    only the check-out decides today.
+  - A guest without dates will get no update in R3: without a check-out the stay cannot be said
+    to be unfinished.
+  - Evidence: RED observed (7 new tests failing, the existing ones passing), then `npm test` 165
+    passed and `tsc --noEmit` passes. Real run on port 3008: with dates 201 and the dates echoed,
+    without dates 201, one date only 400, check-out before check-in 400, `2026-02-30` 400.
+  - Files: `src/db/schema.ts`, `src/quizzes/`, `src/attempts/repository.ts`, `src/app.ts`,
+    `drizzle/0002_*`, tests next to each.
 - [ ] R3 Weekly entry point and the guest's updates.
   - `POST /rules/refresh` (meant for a scheduler) downloads the rules; if they changed it stores
     the new version and creates one update per affected guest. `GET /guests/:guestId/updates`
@@ -67,4 +80,4 @@ is an opaque id), it only looks at the rules when a guest asks for a quiz, and i
 
 ## Progress
 
-R1 done, waiting for the owner's commit on `change-1`. Next step: R2.
+R1 committed. R2 done, waiting for the owner's commit. Next step: R3.

@@ -27,6 +27,7 @@ async function seedQuiz() {
   const quiz = await createQuiz(db, {
     sourceUrl: "https://example.com/rules.md",
     sourceHash: "abc123",
+    rules: [],
     questions: [
       {
         prompt: "Quiet hours start at?",
@@ -56,6 +57,35 @@ async function seedQuiz() {
 describe("createAttempt", () => {
   it("rejects an attempt for a quiz that does not exist", async () => {
     await expect(createAttempt(db, { quizId: "missing", guestId: "guest-1" })).rejects.toThrow();
+  });
+
+  it("stores the dates of the stay and reads them back", async () => {
+    const { quiz } = await seedQuiz();
+
+    const attempt = await createAttempt(db, {
+      quizId: quiz.id,
+      guestId: "guest-1",
+      checkIn: "2026-03-01",
+      checkOut: "2026-03-05",
+    });
+
+    expect(attempt.checkIn).toBe("2026-03-01");
+    expect(attempt.checkOut).toBe("2026-03-05");
+    const stored = await getAttempt(db, attempt.id);
+    expect(stored?.checkIn).toBe("2026-03-01");
+    expect(stored?.checkOut).toBe("2026-03-05");
+  });
+
+  it("stores no dates when none are given", async () => {
+    const { quiz } = await seedQuiz();
+
+    const attempt = await createAttempt(db, { quizId: quiz.id, guestId: "guest-1" });
+
+    expect(attempt.checkIn).toBeNull();
+    expect(attempt.checkOut).toBeNull();
+    const stored = await getAttempt(db, attempt.id);
+    expect(stored?.checkIn).toBeNull();
+    expect(stored?.checkOut).toBeNull();
   });
 
   it("creates an open attempt with no score", async () => {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { serializeWrite } from "../db/write-queue.js";
+import type { RuleSection } from "../rules/parse-rules.js";
 import { questions, quizzes, type Question, type QuestionOption, type Quiz } from "../db/schema.js";
 
 export type NewQuestion = {
@@ -20,13 +21,14 @@ export type QuizWithQuestions = Quiz & { questions: Question[] };
  */
 export function createQuiz(
   db: Db,
-  input: { sourceUrl: string; sourceHash: string; questions: NewQuestion[] },
+  input: { sourceUrl: string; sourceHash: string; rules: RuleSection[]; questions: NewQuestion[] },
 ): Promise<QuizWithQuestions> {
   const quiz: Quiz = {
     id: randomUUID(),
     sourceUrl: input.sourceUrl,
     sourceHash: input.sourceHash,
     createdAt: new Date(),
+    rules: input.rules,
   };
   const questionRows: Question[] = input.questions.map((question, position) => ({
     id: randomUUID(),

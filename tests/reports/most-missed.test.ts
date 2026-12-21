@@ -19,6 +19,7 @@ async function seedQuiz(sourceHash = "h1") {
   const quiz = await createQuiz(db, {
     sourceUrl: url,
     sourceHash,
+    rules: [],
     questions: ["Q1", "Q2", "Q3"].map((prompt) => ({
       prompt,
       options: [

@@ -1,3 +1,4 @@
+import type { RuleSection } from "../rules/parse-rules.js";
 import { integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 
 export type QuestionOption = { id: string; text: string };
@@ -13,6 +14,11 @@ export const quizzes = sqliteTable("quizzes", {
   /** Hash of the Markdown the quiz was generated from. */
   sourceHash: text("source_hash").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  /**
+   * The house rules the quiz was generated from, parsed into sections. Null
+   * for a quiz created before rules were stored.
+   */
+  rules: text("rules", { mode: "json" }).$type<RuleSection[]>(),
 });
 
 /** Snapshot rows: inserted once, never updated. */
@@ -54,6 +60,13 @@ export const attempts = sqliteTable("attempts", {
    * Stored so a later change of the threshold never flips an old result.
    */
   passed: integer("passed", { mode: "boolean" }),
+  /**
+   * First and last day of the stay as YYYY-MM-DD. They are dates on the
+   * building's calendar, not instants, so they are text: a timestamp would
+   * shift the day with the time zone. Both are set or both are null.
+   */
+  checkIn: text("check_in"),
+  checkOut: text("check_out"),
 });
 
 export const answers = sqliteTable(

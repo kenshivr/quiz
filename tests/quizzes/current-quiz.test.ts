@@ -68,6 +68,21 @@ describe("getOrCreateCurrentQuiz", () => {
     expect(state.generations).toBe(1);
   });
 
+  it("stores the parsed rules of the downloaded markdown", async () => {
+    const markdown = "# Rules\n\n## Quiet hours\n- Quiet hours start at 10 pm.\n\n## Pets\n- Cats are welcome.\n";
+    const { deps } = fakeDeps();
+
+    const quiz = await getOrCreateCurrentQuiz(db, {
+      ...deps,
+      fetchRules: async () => ({ sourceUrl: url, markdown, sourceHash: "h1" }),
+    });
+
+    expect(quiz.rules).toEqual([
+      { heading: "Quiet hours", rules: ["Quiet hours start at 10 pm."] },
+      { heading: "Pets", rules: ["Cats are welcome."] },
+    ]);
+  });
+
   it("creates a new quiz when the rules hash changes", async () => {
     let hash = "h1";
     const { deps, state } = fakeDeps({ hash: () => hash });

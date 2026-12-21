@@ -32,16 +32,18 @@ export type SubmittedAnswer = { questionId: string; selectedOptionIds: string[] 
 
 export type AttemptWithAnswers = Attempt & { answers: Answer[] };
 
+export type NewAttempt = { quizId: string; guestId: string; checkIn?: string; checkOut?: string };
+
 export function createAttempt(
   db: Db,
-  input: { quizId: string; guestId: string },
+  input: NewAttempt,
 ): Promise<Attempt> {
   return serializeWrite(db, () => insertAttempt(db, input));
 }
 
 async function insertAttempt(
   db: Db,
-  input: { quizId: string; guestId: string },
+  input: NewAttempt,
 ): Promise<Attempt> {
   const attempt: Attempt = {
     id: randomUUID(),
@@ -51,6 +53,8 @@ async function insertAttempt(
     submittedAt: null,
     finalScore: null,
     passed: null,
+    checkIn: input.checkIn ?? null,
+    checkOut: input.checkOut ?? null,
   };
   await db.insert(attempts).values(attempt);
   return attempt;

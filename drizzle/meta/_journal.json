@@ -15,6 +15,13 @@
       "when": 1797705961322,
       "tag": "0001_overjoyed_rafael_vega",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797876206180,
+      "tag": "0002_careless_peter_parker",
+      "breakpoints": true
     }
   ]
 }

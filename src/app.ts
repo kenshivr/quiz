@@ -42,9 +42,24 @@ class NotFoundError extends Error {
   }
 }
 
-const createAttemptBody = z.object({
-  guestId: z.string().trim().min(1).max(100),
-});
+// A date on the building's calendar. Zod 4's iso.date() rejects impossible
+// days such as 2026-02-30 and any format other than YYYY-MM-DD.
+const stayDate = z.iso.date();
+
+const createAttemptBody = z
+  .object({
+    guestId: z.string().trim().min(1).max(100),
+    checkIn: stayDate.optional(),
+    checkOut: stayDate.optional(),
+  })
+  .refine((body) => (body.checkIn === undefined) === (body.checkOut === undefined), {
+    message: "checkIn and checkOut must be sent together",
+  })
+  // YYYY-MM-DD strings compare in date order.
+  .refine((body) => body.checkIn === undefined || body.checkOut === undefined || body.checkOut >= body.checkIn, {
+    message: "checkOut cannot be before checkIn",
+    path: ["checkOut"],
+  });
 
 // The limits are far above any real quiz; they only stop a huge payload from
 // being accepted and stored.
@@ -85,6 +100,8 @@ function attemptView(attempt: AttemptWithAnswers, quiz: QuizWithQuestions) {
     attemptId: attempt.id,
     quizId: attempt.quizId,
     guestId: attempt.guestId,
+    checkIn: attempt.checkIn,
+    checkOut: attempt.checkOut,
     submitted: attempt.submittedAt !== null,
     questions: questionsForGuest(quiz.questions),
   };
@@ -126,9 +143,9 @@ export function createApp(deps: AppDeps) {
   app.get("/health", (c) => c.json({ status: "ok" }));
 
   app.post("/attempts", async (c) => {
-    const { guestId } = createAttemptBody.parse(await readJson(c));
+    const { guestId, checkIn, checkOut } = createAttemptBody.parse(await readJson(c));
     const quiz = await getOrCreateCurrentQuiz(db, deps);
-    const attempt = await createAttempt(db, { quizId: quiz.id, guestId });
+    const attempt = await createAttempt(db, { quizId: quiz.id, guestId, checkIn, checkOut });
     return c.json(attemptView({ ...attempt, answers: [] }, quiz), 201);
   });
 

@@ -18,9 +18,11 @@ import { getOrCreateCurrentQuiz, type CurrentQuizDeps } from "./quizzes/current-
 import { getQuiz, type QuizWithQuestions } from "./quizzes/repository.js";
 import { getMostMissed } from "./reports/most-missed.js";
 import { MAX_POINTS } from "./scoring/scoring.js";
+import { refreshRules, type RefreshDeps } from "./updates/refresh-rules.js";
+import { listGuestUpdates } from "./updates/repository.js";
 
 /** Everything the app needs, so tests can pass fakes for the outside world. */
-export type AppDeps = CurrentQuizDeps & {
+export type AppDeps = RefreshDeps & {
   db: Db;
   passThreshold: number;
   mostMissedMinAnswers: number;
@@ -184,6 +186,24 @@ export function createApp(deps: AppDeps) {
       minAnswers: deps.mostMissedMinAnswers,
     });
     return c.json(report);
+  });
+
+  // Meant for a scheduler: downloads the rules and records what changed for each guest.
+  app.post("/rules/refresh", async (c) => c.json(await refreshRules(db, deps)));
+
+  app.get("/guests/:guestId/updates", async (c) => {
+    const guestId = c.req.param("guestId");
+    const updates = await listGuestUpdates(db, guestId);
+    return c.json({
+      guestId,
+      updates: updates.map((update) => ({
+        updateId: update.id,
+        quizId: update.quizId,
+        fromQuizId: update.fromQuizId,
+        createdAt: update.createdAt.toISOString(),
+        changes: update.changes,
+      })),
+    });
   });
 
   app.notFound((c) => c.json(errorBody("not_found", "Route not found"), 404));

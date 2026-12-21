@@ -1,3 +1,4 @@
+import type { RuleChange } from "../rules/diff-rules.js";
 import type { RuleSection } from "../rules/parse-rules.js";
 import { integer, primaryKey, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 
@@ -69,6 +70,30 @@ export const attempts = sqliteTable("attempts", {
   checkOut: text("check_out"),
 });
 
+/**
+ * What changed in the house rules since the last version a guest knew. One
+ * row per guest and rules version: the unique key is what makes the refresh
+ * safe to run any number of times. Rows are inserted once, never updated.
+ */
+export const ruleUpdates = sqliteTable(
+  "rule_updates",
+  {
+    id: text("id").primaryKey(),
+    guestId: text("guest_id").notNull(),
+    /** The new version of the rules. */
+    quizId: text("quiz_id")
+      .notNull()
+      .references(() => quizzes.id),
+    /** The last version this guest knew about, from an attempt or an earlier update. */
+    fromQuizId: text("from_quiz_id")
+      .notNull()
+      .references(() => quizzes.id),
+    changes: text("changes", { mode: "json" }).$type<RuleChange[]>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [unique().on(table.guestId, table.quizId)],
+);
+
 export const answers = sqliteTable(
   "answers",
   {
@@ -89,3 +114,4 @@ export type Quiz = typeof quizzes.$inferSelect;
 export type Question = typeof questions.$inferSelect;
 export type Attempt = typeof attempts.$inferSelect;
 export type Answer = typeof answers.$inferSelect;
+export type RuleUpdate = typeof ruleUpdates.$inferSelect;

@@ -4,6 +4,7 @@ import { loadConfig, toGenerationConfig } from "./config.js";
 import { createDb } from "./db/client.js";
 import { generateQuizFromRules } from "./generation/generate-quiz.js";
 import { fetchHouseRules } from "./generation/house-rules.js";
+import { todayIn } from "./updates/building-date.js";
 
 const config = loadConfig();
 const houseRulesUrl = config.houseRulesUrl;
@@ -20,6 +21,7 @@ const app = createApp({
   houseRulesUrl,
   passThreshold: config.passThreshold,
   mostMissedMinAnswers: config.mostMissedMinAnswers,
+  today: () => todayIn(config.buildingTimeZone),
   fetchRules: () => fetchHouseRules(houseRulesUrl, { fetch, timeoutMs: config.llmTimeoutMs }),
   generate: (rules) => generateQuizFromRules(generationConfig, rules, { fetch }),
 });

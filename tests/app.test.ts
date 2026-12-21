@@ -77,6 +77,7 @@ const allCorrectQuestion: NewQuestion[] = [
 function setup(options: { questions?: NewQuestion[]; passThreshold?: number; minAnswers?: number } = {}) {
   const world = {
     hash: "hash-1",
+    markdown: "rules",
     rulesDown: false,
     generations: 0,
     generationError: undefined as Error | undefined,
@@ -88,9 +89,10 @@ function setup(options: { questions?: NewQuestion[]; passThreshold?: number; min
       houseRulesUrl: rulesUrl,
       passThreshold: overrides.passThreshold ?? options.passThreshold ?? 3,
       mostMissedMinAnswers: options.minAnswers ?? 3,
+      today: () => "2026-06-15",
       fetchRules: async (): Promise<HouseRules> => {
         if (world.rulesDown) throw new HouseRulesUnavailableError("Could not download the house rules");
-        return { sourceUrl: rulesUrl, markdown: "rules", sourceHash: world.hash };
+        return { sourceUrl: rulesUrl, markdown: world.markdown, sourceHash: world.hash };
       },
       generate: async (rules: HouseRules): Promise<GeneratedQuiz> => {
         world.generations += 1;
@@ -548,5 +550,78 @@ describe("GET /reports/most-missed", () => {
       ["When do quiet hours start?", 2, 0, 0],
     ]);
     expect(body.questions[0].ruleQuote).toBe("Cats and dogs are welcome.");
+  });
+});
+
+describe("rule updates", () => {
+  const v1 = "## Parking\n- Parking costs $18 per day.\n";
+  const v2 = "## Parking\n- Parking costs $22 per day.\n";
+
+  async function startWithStay(app: App, guestId: string) {
+    const response = await post(app, "/attempts", { guestId, checkIn: "2026-06-01", checkOut: "2026-07-01" });
+    expect(response.status).toBe(201);
+  }
+
+  it("refreshes the rules and lists the update for the guest, most recent first", async () => {
+    const { app, world } = setup();
+    world.markdown = v1;
+    await startWithStay(app, "ana");
+
+    world.hash = "hash-2";
+    world.markdown = v2;
+    const refreshed = await post(app, "/rules/refresh", "");
+    const refreshBody = (await refreshed.json()) as Json;
+
+    expect(refreshed.status).toBe(200);
+    expect(refreshBody.updatesCreated).toBe(1);
+
+    const response = await app.request("/guests/ana/updates");
+    const body = (await response.json()) as Json;
+
+    expect(response.status).toBe(200);
+    expect(body.guestId).toBe("ana");
+    expect(body.updates).toHaveLength(1);
+    expect(body.updates[0]).toMatchObject({
+      quizId: refreshBody.quizId,
+      changes: [{ section: "Parking", removed: ["Parking costs $18 per day."], added: ["Parking costs $22 per day."] }],
+    });
+    expect(body.updates[0].fromQuizId).toEqual(expect.any(String));
+    expect(new Date(body.updates[0].createdAt).toISOString()).toBe(body.updates[0].createdAt);
+    expect(body.updates[0].updateId).toEqual(expect.any(String));
+  });
+
+  it("returns an empty list, not a 404, for a guest without updates", async () => {
+    const { app } = setup();
+
+    const response = await app.request("/guests/nobody/updates");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ guestId: "nobody", updates: [] });
+  });
+
+  it("creates nothing when the rules did not change", async () => {
+    const { app } = setup();
+    await startWithStay(app, "ana");
+
+    const body = (await (await post(app, "/rules/refresh", "")).json()) as Json;
+
+    expect(body.updatesCreated).toBe(0);
+  });
+
+  it("returns 503 on refresh when the quiz cannot be generated", async () => {
+    const { app, world } = setup();
+    world.generationError = new GenerationUnavailableError(["groq: HTTP 429"]);
+
+    const response = await post(app, "/rules/refresh", "");
+
+    expect(response.status).toBe(503);
+    expect(((await response.json()) as Json).error.code).toBe("unavailable");
+  });
+
+  it("returns 503 on refresh when the rules cannot be downloaded and there is no stored quiz", async () => {
+    const { app, world } = setup();
+    world.rulesDown = true;
+
+    expect((await post(app, "/rules/refresh", "")).status).toBe(503);
   });
 });

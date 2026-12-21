@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_QUESTIONS, MIN_QUESTIONS, type GenerationConfig } from "./generation/generate-quiz.js";
 import { MAX_POINTS } from "./scoring/scoring.js";
+import { isTimeZone } from "./updates/building-date.js";
 
 const envSchema = z.object({
   HOUSE_RULES_URL: z.string().optional(),
@@ -16,6 +17,8 @@ const envSchema = z.object({
   PASS_THRESHOLD: z.coerce.number().min(0).max(MAX_POINTS).default(3),
   // Questions with fewer answers than this are left out of the most-missed report as noise.
   MOST_MISSED_MIN_ANSWERS: z.coerce.number().int().min(1).default(3),
+  // Decides which stays have ended when rule updates are created; stays are dates, not instants.
+  BUILDING_TIME_ZONE: z.string().refine(isTimeZone, { message: "must be an IANA time zone, e.g. America/New_York" }).default("UTC"),
   DATABASE_URL: z.string().min(1).default("file:./data/quiz.db"),
   PORT: z.coerce.number().int().min(1).default(3008),
 });
@@ -40,6 +43,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     llmTimeoutMs: parsed.LLM_TIMEOUT_MS,
     passThreshold: parsed.PASS_THRESHOLD,
     mostMissedMinAnswers: parsed.MOST_MISSED_MIN_ANSWERS,
+    buildingTimeZone: parsed.BUILDING_TIME_ZONE,
     databaseUrl: parsed.DATABASE_URL,
     port: parsed.PORT,
   };
